@@ -1,0 +1,998 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Bhinneka Bird: Misi Pengetahuan</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Matter.js Physics Engine -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Fredoka', sans-serif;
+            overflow: hidden;
+            touch-action: none;
+            user-select: none;
+            margin: 0;
+            padding: 0;
+            background: #000;
+        }
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            background-color: #87CEEB;
+            background-image: url('https://i.imgur.com/wdne3lk.jpeg');
+            background-repeat: no-repeat;
+            background-position: center center;
+            background-size: cover;
+            overflow: hidden;
+            transition: background-image 0.5s ease-in-out;
+        }
+        .ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 10;
+        }
+        .interactive-ui {
+            pointer-events: auto;
+        }
+        .modal {
+            background: rgba(15, 23, 42, 0.75); 
+            backdrop-filter: blur(8px);
+            transition: opacity 0.3s;
+        }
+        .btn-game {
+            box-shadow: 0 4px 0 rgba(0,0,0,0.2);
+            transition: all 0.1s;
+        }
+        .btn-game:active {
+            transform: translateY(4px);
+            box-shadow: 0 0 0 rgba(0,0,0,0.2);
+        }
+        .btn-disabled {
+            filter: grayscale(100%);
+            opacity: 0.6;
+            cursor: not-allowed !important;
+            transform: none !important;
+            box-shadow: none !important;
+        }
+        #toast {
+            visibility: hidden;
+            min-width: 250px;
+            background-color: #333;
+            color: #fff;
+            text-align: center;
+            border-radius: 8px;
+            padding: 16px;
+            position: fixed;
+            z-index: 20;
+            left: 50%;
+            bottom: 30px;
+            transform: translateX(-50%);
+            font-size: 17px;
+            opacity: 0;
+            transition: opacity 0.3s, bottom 0.3s;
+        }
+        #toast.show {
+            visibility: visible;
+            opacity: 1;
+            bottom: 90px;
+        }
+        canvas {
+            display: block;
+        }
+        .custom-scroll::-webkit-scrollbar {
+            width: 4px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: rgba(0,0,0,0.05);
+            border-radius: 10px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <!-- UI Layer -->
+    <div class="ui-layer flex flex-col justify-between">
+        <!-- Top HUD -->
+        <div class="w-full p-4 flex justify-between items-start">
+            <div class="flex flex-col gap-2">
+                <div class="bg-white/90 p-3 rounded-xl border-2 border-slate-700 shadow-lg text-slate-800 backdrop-blur-sm">
+                    <div class="text-xs font-bold uppercase tracking-wider text-slate-500">Level</div>
+                    <div class="text-2xl font-black text-blue-600" id="level-display">1</div>
+                    <div class="text-[10px] md:text-xs text-blue-500 font-bold" id="level-theme">Sejarah Bhinneka</div>
+                    <div class="text-xs text-green-600 font-bold mt-1">Soal: <span id="progress-display">0</span>/10</div>
+                </div>
+            </div>
+            
+            <div class="flex gap-2 md:gap-4">
+                 <button onclick="window.game.toggleSound()" id="btn-sound" class="interactive-ui bg-white/90 p-2 md:p-3 rounded-full border-2 border-slate-700 shadow-lg text-slate-800 hover:bg-white active:scale-95 transition backdrop-blur-sm">
+                    <span id="sound-icon">🔊</span>
+                </button>
+
+                <div class="bg-white/90 p-2 md:p-3 rounded-xl border-2 border-slate-700 shadow-lg text-slate-800 backdrop-blur-sm">
+                    <div class="text-[10px] md:text-xs font-bold uppercase tracking-wider text-slate-500">Skor</div>
+                    <div class="text-lg md:text-2xl font-black text-yellow-500" id="score-display">0</div>
+                </div>
+                <div class="bg-white/90 p-2 md:p-3 rounded-xl border-2 border-slate-700 shadow-lg text-slate-800 backdrop-blur-sm">
+                    <div class="text-[10px] md:text-xs font-bold uppercase tracking-wider text-slate-500">Nyawa</div>
+                    <div class="text-lg md:text-2xl font-black text-red-500" id="lives-display">5</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bottom Controls -->
+        <div class="w-full flex flex-col items-center justify-end pb-6 pt-12 bg-gradient-to-t from-black/40 to-transparent pointer-events-none absolute bottom-0 left-0">
+            <div class="flex items-center gap-4 mb-3 interactive-ui">
+                <button id="btn-switch-bird" onclick="window.game.queueSwitchBird()" class="btn-game bg-slate-800 hover:bg-slate-900 text-white font-bold py-3 px-6 rounded-xl border-2 border-slate-600 shadow-lg flex items-center gap-2 transition-colors">
+                    <span id="bird-icon-display" class="text-2xl">🦅</span> 
+                    <div class="flex flex-col items-start leading-none">
+                        <span id="bird-name-display" class="text-sm font-bold">Garuda</span>
+                        <span id="bird-ammo-display" class="text-[10px] text-slate-400 font-normal">Tak Terbatas</span>
+                    </div>
+                    <span class="text-xs bg-white/20 px-2 py-1 rounded ml-1 text-[10px]">Ganti</span>
+                </button>
+            </div>
+            <div class="text-white font-bold text-shadow px-6 py-1 rounded-full text-sm interactive-ui tracking-wide">
+                Tarik burung ke belakang untuk menembak!
+            </div>
+        </div>
+    </div>
+
+    <div id="toast">Menyusun ulang kotak...</div>
+
+    <!-- ===== START SCREEN ===== -->
+    <div id="start-modal" class="modal fixed inset-0 flex items-center justify-center z-50 interactive-ui p-2 md:p-6">
+        <div class="bg-slate-50 rounded-2xl md:rounded-3xl max-w-[98%] md:max-w-4xl w-full text-center shadow-2xl flex flex-col max-h-[95vh] overflow-hidden border-4 border-white/20">
+            
+            <div class="bg-gradient-to-br from-blue-600 via-blue-500 to-cyan-500 pt-3 pb-3 px-4 relative shrink-0 flex flex-col justify-center items-center">
+                <div class="absolute top-0 right-0 opacity-10 transform translate-x-2 -translate-y-2 pointer-events-none">
+                    <span class="text-[5rem] md:text-[6rem]">🦅</span>
+                </div>
+                <h1 class="text-2xl md:text-4xl font-black text-white mb-1 drop-shadow-md relative z-10 tracking-wider leading-none uppercase whitespace-nowrap">
+                    BHINNEKA <span class="text-yellow-300">BIRD</span>
+                </h1>
+                <div class="inline-block bg-black/20 backdrop-blur-sm px-4 py-1 rounded-full relative z-10 border border-white/20 mt-1">
+                    <p class="text-blue-50 font-bold tracking-widest text-[10px] md:text-sm leading-none uppercase">Misi Pengetahuan Nusantara</p>
+                </div>
+            </div>
+
+            <div class="p-3 md:p-5 flex-grow flex flex-col justify-center overflow-y-auto md:overflow-hidden custom-scroll">
+                
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-5 h-full">
+                    
+                    <!-- KOLOM KIRI: Daftar Level -->
+                    <div class="flex flex-col justify-center space-y-2 md:space-y-3">
+                        <div class="bg-slate-200/50 rounded-xl p-2 md:p-3 h-full flex flex-col justify-center space-y-2 md:space-y-3 border border-slate-200">
+                            <!-- Level 1 -->
+                            <div class="flex items-center bg-white p-2.5 md:p-3.5 rounded-xl shadow-sm border-2 border-slate-100 transition-transform hover:scale-[1.02]">
+                                <div class="w-10 h-10 md:w-12 md:h-12 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-xl md:text-2xl shrink-0 mr-3 md:mr-4 border border-blue-200 shadow-inner">🎯</div>
+                                <div class="text-left leading-tight">
+                                    <h3 class="text-sm md:text-base font-black text-slate-800">Lv 1: Sejarah Semboyan</h3>
+                                    <p class="text-[10px] md:text-xs text-slate-500 font-semibold mt-0.5">Analisis Pernyataan Benar/Salah</p>
+                                </div>
+                            </div>
+                            <!-- Level 2 -->
+                            <div class="flex items-center bg-white p-2.5 md:p-3.5 rounded-xl shadow-sm border-2 border-slate-100 transition-transform hover:scale-[1.02]">
+                                <div class="w-10 h-10 md:w-12 md:h-12 rounded-full bg-purple-100 text-purple-600 flex items-center justify-center text-xl md:text-2xl shrink-0 mr-3 md:mr-4 border border-purple-200 shadow-inner">🧩</div>
+                                <div class="text-left leading-tight">
+                                    <h3 class="text-sm md:text-base font-black text-slate-800">Lv 2: Ragam Budaya</h3>
+                                    <p class="text-[10px] md:text-xs text-slate-500 font-semibold mt-0.5">Menjodohkan / Mencocokkan</p>
+                                </div>
+                            </div>
+                            <!-- Level 3 -->
+                            <div class="flex items-center bg-white p-2.5 md:p-3.5 rounded-xl shadow-sm border-2 border-slate-100 transition-transform hover:scale-[1.02]">
+                                <div class="w-10 h-10 md:w-12 md:h-12 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center text-xl md:text-2xl shrink-0 mr-3 md:mr-4 border border-amber-200 shadow-inner">🧠</div>
+                                <div class="text-left leading-tight">
+                                    <h3 class="text-sm md:text-base font-black text-slate-800">Lv 3: Analisis HOTS</h3>
+                                    <p class="text-[10px] md:text-xs text-slate-500 font-semibold mt-0.5">Studi Kasus & Opsi Bantuan</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- KOLOM KANAN -->
+                    <div class="flex flex-col justify-between space-y-3">
+                        <div class="flex flex-col items-center justify-center bg-slate-800 text-white rounded-xl p-3 md:p-4 shadow-inner border-2 border-slate-700">
+                            <span class="text-3xl md:text-4xl mb-1 animate-pulse drop-shadow-lg">🦉</span> 
+                            <span class="text-xs md:text-sm text-slate-300 font-bold uppercase tracking-wider mb-1">Senjata Spesial</span>
+                            <span class="text-sm md:text-base font-medium text-center"><b>Burung Hantu:</b> Dapat meledakkan rintangan (Maksimal 2x per Level)</span>
+                        </div>
+
+                        <button onclick="window.game.queueStartLevel(1)" class="w-full h-full min-h-[60px] md:min-h-[80px] bg-gradient-to-b from-green-400 to-green-600 text-white text-lg md:text-2xl font-black rounded-xl shadow-[0_6px_0_rgb(21,128,61)] hover:shadow-[0_3px_0_rgb(21,128,61)] hover:translate-y-[3px] active:shadow-none active:translate-y-[6px] transition-all uppercase tracking-widest flex items-center justify-center gap-3 border-2 border-green-700">
+                            MULAI MAIN <span class="text-2xl md:text-3xl leading-none">▶</span>
+                        </button>
+
+                        <div class="bg-white p-2.5 md:p-3.5 rounded-xl border-2 border-slate-200 text-center shadow-sm">
+                            <p class="text-[8px] md:text-[10px] text-slate-400 font-bold uppercase tracking-widest mb-1">Dikembangkan Oleh</p>
+                            <p class="text-xs md:text-base text-slate-800 font-black leading-tight">Anggi Perdana, S.Pd.,Gr</p>
+                            <div class="flex items-center justify-center gap-2 mt-1">
+                                <span class="bg-blue-100 text-blue-700 px-2 py-0.5 rounded text-[9px] md:text-[11px] font-bold">Guru Pejuang Digital</span>
+                                <span class="bg-amber-100 text-amber-700 px-2 py-0.5 rounded text-[9px] md:text-[11px] font-bold">Duta Teknologi</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+    <!-- ============================================ -->
+
+    <!-- Question Modal -->
+    <div id="quiz-modal" class="modal fixed inset-0 flex items-center justify-center z-50 hidden interactive-ui p-2 md:p-4">
+        <div class="bg-white p-4 md:p-8 rounded-2xl md:rounded-3xl max-w-3xl w-full text-center border-4 border-yellow-400 shadow-2xl transform transition-all scale-100 flex flex-col max-h-[95vh] md:max-h-[90vh]">
+            <div class="w-14 h-14 md:w-16 md:h-16 bg-yellow-400 rounded-full flex items-center justify-center mx-auto -mt-10 md:-mt-16 mb-3 border-4 border-white shadow-lg shrink-0 z-10">
+                <span class="text-2xl md:text-3xl">❓</span>
+            </div>
+            
+            <div class="overflow-y-auto custom-scroll flex-grow px-2 pb-2">
+                <h2 class="text-base md:text-xl font-bold text-slate-800 mb-4 leading-relaxed" id="quiz-question">Pertanyaan disini?</h2>
+                
+                <!-- Bantuan Section Khusus Level 3 -->
+                <div id="help-controls" class="hidden flex justify-center gap-2 md:gap-4 mb-3">
+                    <button id="btn-5050" onclick="window.game.useHelp('5050')" class="bg-indigo-100 text-indigo-700 px-3 py-1.5 rounded-lg text-xs md:text-sm font-bold border border-indigo-300 hover:bg-indigo-200 transition shadow-sm active:scale-95">
+                        ⚖️ 50:50 (<span id="count-5050">2</span>)
+                    </button>
+                    <button id="btn-hint" onclick="window.game.useHelp('hint')" class="bg-amber-100 text-amber-700 px-3 py-1.5 rounded-lg text-xs md:text-sm font-bold border border-amber-300 hover:bg-amber-200 transition shadow-sm active:scale-95">
+                        💡 Petunjuk (<span id="count-hint">3</span>)
+                    </button>
+                </div>
+                <div id="hint-display" class="hidden bg-yellow-50 border-l-4 border-yellow-400 text-yellow-800 text-xs md:text-sm p-3 rounded mb-4 text-left font-medium shadow-sm">
+                </div>
+
+                <div id="quiz-options" class="grid grid-cols-1 gap-2 md:gap-3 text-left">
+                    <!-- Options injected here -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Level Complete / Game Over Modal -->
+    <div id="end-modal" class="modal fixed inset-0 flex items-center justify-center z-50 hidden interactive-ui p-4">
+        <div class="bg-white p-6 md:p-8 rounded-3xl max-w-md w-full text-center border-4 border-slate-700 shadow-2xl">
+            <h2 class="text-2xl md:text-3xl font-black text-slate-800 mb-2" id="end-title">LEVEL SELESAI!</h2>
+            <p class="text-sm md:text-base text-slate-500 mb-6" id="end-message">Siap lanjut ke misi berikutnya?</p>
+            <div class="text-4xl md:text-5xl font-black text-yellow-500 mb-8" id="end-score">0</div>
+            <button id="next-level-btn" onclick="window.game.queueNextLevel()" class="btn-game w-full bg-green-500 text-white text-lg md:text-xl font-bold py-3 md:py-4 rounded-xl hover:bg-green-600 border-2 border-green-700">
+                LANJUT
+            </button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const questionData = {
+        1: { theme: "Sejarah Bhinneka (Benar/Salah)", questions: [
+            { q: "Semboyan 'Bhinneka Tunggal Ika' pertama kali dimuat dalam Kitab Sutasoma karangan Mpu Tantular.", options: ["Benar", "Salah"], a: 0, desc: "Tepat! Mpu Tantular menulis Kitab Sutasoma pada masa kejayaan Kerajaan Majapahit." },
+            { q: "Mpu Tantular menulis Kitab Sutasoma pada abad ke-14 di bawah pemerintahan Raja Hayam Wuruk.", options: ["Benar", "Salah"], a: 0, desc: "Benar. Pemerintahan Raja Hayam Wuruk diakui sebagai puncak keemasan Kerajaan Majapahit." },
+            { q: "Secara harfiah, terjemahan 'Bhinneka Tunggal Ika' adalah 'Berbeda-beda tetapi tetap satu jua'.", options: ["Benar", "Salah"], a: 1, desc: "Salah. Secara harfiah kata per kata, terjemahannya adalah: Bhinna (berbeda/pecah), Ika (itu), Tunggal (satu), Ika (itu). 'Berbeda itu, satu itu'." },
+            { q: "Awalnya, semboyan ini digunakan untuk menyatukan perbedaan antara penganut agama Hindu Syiwa dan Buddha Mahayana di Nusantara.", options: ["Benar", "Salah"], a: 0, desc: "Benar. Ini menunjukkan toleransi beragama sudah mengakar sejak zaman Majapahit." },
+            { q: "Mohammad Yamin adalah tokoh yang pertama kali mengusulkan semboyan ini kepada Ir. Soekarno agar dijadikan semboyan negara.", options: ["Benar", "Salah"], a: 0, desc: "Benar. Moh. Yamin mengusulkan frasa ini di sela-sela sidang BPUPK." },
+            { q: "Kalimat 'Bhinneka Tunggal Ika' ditulis menggunakan bahasa Sanskerta.", options: ["Benar", "Salah"], a: 1, desc: "Salah. Kalimat tersebut ditulis menggunakan bahasa Jawa Kuno (bahasa Kawi), bukan Sanskerta murni." },
+            { q: "Burung Garuda sebagai lambang negara dirancang oleh Ki Hajar Dewantara.", options: ["Benar", "Salah"], a: 1, desc: "Salah. Rancangan awal lambang Garuda dibuat oleh Sultan Hamid II dari Pontianak, lalu disempurnakan oleh Soekarno." },
+            { q: "Frasa lengkap dari semboyan tersebut adalah 'Bhinneka Tunggal Ika, Tan Hana Dharma Mangrwa'.", options: ["Benar", "Salah"], a: 0, desc: "Benar. 'Tan Hana Dharma Mangrwa' artinya 'Tidak ada kebenaran yang mendua'." },
+            { q: "Semboyan Bhinneka Tunggal Ika ditetapkan secara resmi bersamaan dengan peresmian Lambang Negara pada 11 Februari 1950.", options: ["Benar", "Salah"], a: 0, desc: "Benar. Diresmikan pada Sidang Kabinet Republik Indonesia Serikat (RIS)." },
+            { q: "Posisi pita yang bertuliskan Bhinneka Tunggal Ika pada lambang negara berada di paruh Garuda.", options: ["Benar", "Salah"], a: 1, desc: "Salah. Pita putih tersebut dicengkeram oleh kedua cakar kaki burung Garuda." },
+            { q: "Bhinneka Tunggal Ika tertuang secara resmi dalam Undang-Undang Dasar Negara Republik Indonesia Tahun 1945 Pasal 36A.", options: ["Benar", "Salah"], a: 0, desc: "Benar. Pasal 36A menyebutkan lambang negara ialah Garuda Pancasila dengan semboyan Bhinneka Tunggal Ika." },
+            { q: "Konsep pemersatu Bhinneka Tunggal Ika dicetuskan pertama kali setelah peristiwa Sumpah Pemuda tahun 1928.", options: ["Benar", "Salah"], a: 1, desc: "Salah. Konsep ini sudah ada sejak abad ke-14 (Zaman Majapahit), jauh sebelum Sumpah Pemuda." },
+            { q: "Sutasoma, yang menjadi nama kitab asal semboyan tersebut, merupakan nama seorang pangeran yang mengajarkan toleransi dan kebijaksanaan.", options: ["Benar", "Salah"], a: 0, desc: "Benar. Kakawin Sutasoma menceritakan perjalanan Pangeran Sutasoma." },
+            { q: "Saat BPUPK bersidang, usulan penggunaan bahasa Jawa Kuno untuk semboyan negara ini ditolak mentah-mentah oleh perwakilan luar Jawa.", options: ["Benar", "Salah"], a: 1, desc: "Salah. Usulan ini diterima dengan baik oleh para pendiri bangsa karena maknanya yang luhur dan sangat relevan untuk menyatukan Nusantara." },
+            { q: "Kata 'Ika' dalam frasa Bhinneka Tunggal Ika memiliki arti 'Satu'.", options: ["Benar", "Salah"], a: 1, desc: "Salah. Kata 'Ika' dalam bahasa Jawa Kuno berarti 'Itu'. Sedangkan 'Satu' adalah 'Tunggal'." },
+            { q: "Semboyan Bhinneka Tunggal Ika secara hukum juga dikuatkan melalui Peraturan Pemerintah No. 66 Tahun 1951 tentang Lambang Negara.", options: ["Benar", "Salah"], a: 0, desc: "Benar. Peraturan inilah yang meresmikan tata cara penggunaan lambang negara." },
+            { q: "Kerajaan Majapahit, tempat lahirnya semboyan ini, merupakan kerajaan maritim yang berpusat di wilayah Jawa Barat.", options: ["Benar", "Salah"], a: 1, desc: "Salah. Pusat Kerajaan Majapahit berada di Trowulan, Mojokerto, yang terletak di Jawa Timur." },
+            { q: "Makna semboyan ini tidak hanya terbatas pada perbedaan agama, melainkan seluruh aspek Suku, Agama, Ras, dan Antargolongan (SARA).", options: ["Benar", "Salah"], a: 0, desc: "Benar. Saat dijadikan semboyan negara, maknanya diperluas untuk menyatukan seluruh kemajemukan Indonesia." },
+            { q: "Bulu pada sayap burung Garuda yang berjumlah 17 melambangkan tanggal kemerdekaan, sedangkan bulu ekor berjumlah 8 melambangkan bulannya.", options: ["Benar", "Salah"], a: 0, desc: "Benar. 17 helai sayap, 8 helai ekor, 19 helai pangkal ekor, dan 45 helai di leher." },
+            { q: "Bhinneka Tunggal Ika menuntut masyarakat Indonesia untuk menyeragamkan budayanya menjadi satu budaya nasional yang baru.", options: ["Benar", "Salah"], a: 1, desc: "Salah. Bhinneka Tunggal Ika menghargai dan mempertahankan 'Bhinneka' (keberagaman) itu sendiri sebagai kekayaan, bukan untuk diseragamkan." }
+        ]},
+        2: { theme: "Mencocokkan Pasangan", questions: [
+            { q: "Pahlawan Nasional|Sultan Hasanuddin", options: ["Jawa Barat", "Sulawesi Selatan", "Bali", "Aceh"], a: 1, desc: "Sultan Hasanuddin berasal dari Gowa-Tallo, Sulawesi Selatan (Dijuluki Ayam Jantan dari Timur)." },
+            { q: "Tarian Daerah|Tari Piring", options: ["Aceh", "Jawa Timur", "Sumatera Barat", "Bali"], a: 2, desc: "Tari Piring berasal dari Sumatera Barat. (Saman dari Aceh, Kecak dari Bali, Jaipong dari Jabar)." },
+            { q: "Rumah Adat|Rumah Tongkonan", options: ["Maluku", "Kalimantan Selatan", "Sulawesi Selatan", "Sumatera Utara"], a: 2, desc: "Rumah Tongkonan adalah rumah adat masyarakat Toraja di Sulawesi Selatan." },
+            { q: "Senjata Tradisional|Kujang", options: ["Jawa Barat", "Jawa Tengah", "Papua", "Maluku"], a: 0, desc: "Kujang adalah senjata khas dari Jawa Barat (Suku Sunda)." },
+            { q: "Suku Bangsa|Suku Asmat", options: ["Pulau Sumatera", "Pulau Sulawesi", "Pulau Jawa", "Pulau Papua"], a: 3, desc: "Suku Asmat merupakan salah satu suku asli yang menetap di Pulau Papua." },
+            { q: "Ibu Kota Provinsi|Kepulauan Riau (Kepri)", options: ["Tangerang", "Tanjung Pinang", "Malang", "Balikpapan"], a: 1, desc: "Ibu kota Kepulauan Riau (Kepri) adalah Tanjung Pinang." },
+            { q: "Alat Musik|Sasando", options: ["Bali", "Nusa Tenggara Timur", "Sumatera Barat", "Jawa Tengah"], a: 1, desc: "Sasando adalah alat musik petik tradisional dari Rote, Nusa Tenggara Timur." },
+            { q: "Ikon/Landmark Kota|Jembatan Ampera", options: ["Medan", "Palembang", "Bandung", "Surabaya"], a: 1, desc: "Jembatan Ampera adalah ikon kota Palembang yang melintasi Sungai Musi." },
+            { q: "Lagu Daerah|Ampar-Ampar Pisang", options: ["Sulawesi Utara", "Kalimantan Selatan", "Sumatera Utara", "DKI Jakarta"], a: 1, desc: "Ampar-Ampar Pisang adalah lagu daerah asal Kalimantan Selatan." },
+            { q: "Makanan Khas|Rendang", options: ["Jakarta", "Jawa Timur", "Bali", "Sumatera Barat"], a: 3, desc: "Rendang adalah kuliner khas Minangkabau, Sumatera Barat yang mendunia." },
+            { q: "Upacara/Tradisi|Ngaben", options: ["Bali", "Madura", "Papua", "Jawa Barat"], a: 0, desc: "Ngaben adalah upacara pembakaran jenazah umat Hindu di Bali." },
+            { q: "Julukan Kota|Kota Pahlawan", options: ["Yogyakarta", "Padang", "Surabaya", "Bandung"], a: 2, desc: "Surabaya dijuluki Kota Pahlawan karena peristiwa 10 November 1945." },
+            { q: "Danau/Gunung|Danau Toba", options: ["Jawa Barat", "Sumatera Utara", "Maluku", "Sumatera Selatan"], a: 1, desc: "Danau Toba adalah danau vulkanik terbesar yang terletak di Sumatera Utara." },
+            { q: "Pakaian Adat|Bundo Kanduang", options: ["Kalimantan Barat", "Papua", "Sumatera Barat", "Aceh"], a: 2, desc: "Pakaian adat Bundo Kanduang berasal dari suku Minangkabau, Sumatera Barat." },
+            { q: "Tradisi Daerah|Lompat Batu (Fahombo)", options: ["Suku Toraja", "Suku Nias", "Suku Madura", "Suku Dani"], a: 1, desc: "Fahombo atau Lompat Batu adalah tradisi yang dilakukan pemuda Suku Nias." }
+        ]},
+        3: { theme: "Analisis HOTS & Keberagaman", questions: [
+            { q: "Di sebuah perumahan terjadi penolakan terhadap pembangunan tempat ibadah salah satu agama. Secara teoritis, penolakan ini merupakan tindakan intoleransi yang dapat menghambat integrasi nasional karena...", options: ["A. Melanggar kebebasan beragama yang dijamin Pasal 29 UUD 1945.", "B. Membuat pemerintah pusat harus turun tangan ke daerah.", "C. Akan mengurangi pendapatan daerah dari pajak bangunan.", "D. Menurunkan nilai jual properti di perumahan tersebut."], a: 0, desc: "Analisis Teoritis: Pasal 29 ayat (2) UUD 1945 menjamin kemerdekaan tiap penduduk untuk memeluk agamanya dan beribadat. Penolakan ini adalah bentuk diskriminasi yang mencederai konstitusi.", hint: "Fokus pada jaminan konstitusi dasar Indonesia mengenai kebebasan beribadah (Pasal 29)." },
+            { q: "Seseorang selalu menganggap kebudayaan sukunya jauh lebih baik dan merendahkan kebudayaan suku lain di media sosial. Dalam sosiologi, sikap yang berpotensi memicu konflik horizontal ini disebut...", options: ["A. Pluralisme", "B. Etnosentrisme", "C. Multikulturalisme", "D. Asimilasi"], a: 1, desc: "Analisis Teoritis: Etnosentrisme adalah pandangan yang menjadikan kebudayaan kelompoknya sebagai pusat penilaian (standar) untuk kebudayaan lain.", hint: "Awalan kata ini berarti 'suku bangsa', dan sifatnya berpusat pada kelompoknya sendiri." },
+            { q: "Bangsa Indonesia memiliki letak geografis di posisi silang (antara 2 benua dan 2 samudra). Bagaimana letak geografis ini secara teoritis menjadi 'Faktor Pendorong' keberagaman di Indonesia?", options: ["A. Memudahkan pemerintah untuk mengontrol seluruh pulau.", "B. Menyebabkan wilayah Indonesia sering mengalami gempa bumi.", "C. Menjadikan Indonesia jalur perdagangan internasional yang membawa berbagai pengaruh budaya asing.", "D. Membuat masyarakat Indonesia sulit untuk berkomunikasi antar pulau."], a: 2, desc: "Analisis Teoritis: Posisi silang strategis menjadikan Nusantara rute persilangan pedagang dunia, sehingga terjadilah akulturasi budaya, bahasa, dan agama.", hint: "Cari opsi yang berhubungan dengan aktivitas lintas negara seperti 'perdagangan' dan 'pengaruh budaya'." },
+            { q: "Seorang siswa berteman dengan siapa saja di sekolah tanpa memandang latar belakang agama, ras, maupun status ekonomi. Sikap siswa tersebut mencerminkan toleransi yang dilandasi oleh prinsip...", options: ["A. Primordialisme", "B. Eksklusivisme", "C. Chauvinisme", "D. Inklusivisme"], a: 3, desc: "Analisis Teoritis: Sikap inklusif adalah pandangan terbuka yang menerima dan membaur dengan berbagai perbedaan (in-group maupun out-group).", hint: "Lawan dari kata Eksklusif (tertutup) adalah..." },
+            { q: "Dalam masyarakat majemuk, terjadi proses di mana kelompok A dan kelompok B memiliki latar belakang suku berbeda, namun mereka bertemu dan bekerja sama karena memiliki profesi yang sama. Konsep sosiologis yang mempererat ikatan mereka ini disebut...", options: ["A. Interseksi (Persilangan)", "B. Konsolidasi (Penguatan)", "C. Segregasi (Pemisahan)", "D. Separatisme (Pemisahan diri)"], a: 0, desc: "Analisis Teoritis: Interseksi adalah persilangan keanggotaan dalam kelompok sosial yang mengikat perbedaan.", hint: "Kata kuncinya adalah 'bertemu' atau 'bersilang' antara latar belakang yang berbeda." },
+            { q: "Peristiwa Sumpah Pemuda 1928 sangat krusial dalam sejarah persatuan Indonesia. Secara konseptual kenegaraan, fungsi utama Sumpah Pemuda adalah...", options: ["A. Mengakhiri kekuasaan penjajah Belanda secara de facto.", "B. Membentuk pemerintahan republik yang pertama.", "C. Menjadi 'Konsensus Nasional' pertama yang melampaui ikatan primordial kedaerahan.", "D. Mengubah sistem hukum adat menjadi sistem hukum nasional barat."], a: 2, desc: "Analisis Teoritis: Sumpah Pemuda adalah Konsensus Nasional (kesepakatan agung) untuk menanggalkan ikatan primordial demi identitas bangsa.", hint: "Sumpah Pemuda adalah momen di mana para pemuda sepakat (konsensus) melepas ego daerahnya masing-masing." },
+            { q: "Salah satu faktor penghambat persatuan dalam keberagaman adalah sentimen kedaerahan yang berlebihan atau kecintaan buta yang dibawa sejak lahir (suku, ras, agama). Paham ini disebut...", options: ["A. Nasionalisme", "B. Patriotisme", "C. Primordialisme", "D. Etnosentrisme"], a: 2, desc: "Analisis Teoritis: Primordialisme adalah ikatan yang dibawa sejak lahir (darah, suku, daerah asal) yang terlalu kuat.", hint: "Berasal dari kata latin 'primus' (pertama/awal), ikatan yang melekat sejak manusia lahir." },
+            { q: "Di era digital, masuknya budaya asing sangat masif. Proses di mana budaya asing diterima dan diolah tanpa menghilangkan kepribadian kebudayaan asli Indonesia dikenal dengan istilah...", options: ["A. Asimilasi", "B. Akulturasi", "C. Dominasi", "D. Difusi"], a: 1, desc: "Analisis Teoritis: Akulturasi adalah percampuran dua kebudayaan di mana unsur budaya asli masih terlihat (Contoh: Menara Masjid Kudus).", hint: "Jika budaya asli dihilangkan namanya Asimilasi. Jika budaya asli tetap terlihat berdampingan, namanya..." },
+            { q: "Multikulturalisme berbeda dari sekadar Pluralisme (mengakui adanya kemajemukan). Menurut konsep kewarganegaraan, ciri utama masyarakat Multikultural adalah...", options: ["A. Mayoritas berhak menentukan nasib kelompok minoritas.", "B. Adanya pengakuan atas kesederajatan (equality) dan pemenuhan hak yang sama bagi setiap kelompok kebudayaan.", "C. Masyarakat terbagi dalam kasta-kasta budaya.", "D. Mengharuskan peleburan seluruh budaya menjadi satu kebudayaan tunggal."], a: 1, desc: "Analisis Teoritis: Multikulturalisme menekankan pada keadilan, kesetaraan martabat, dan hak sipil yang sama bagi semua kelompok.", hint: "Fokus utama multikulturalisme adalah 'kesetaraan/kesederajatan' hak antar semua budaya." },
+            { q: "Pemerintah menerapkan Otonomi Daerah untuk mengelola daerah secara mandiri. Bagaimana kebijakan ini secara teoritis mencegah disintegrasi bangsa?", options: ["A. Dengan membiarkan daerah membuat mata uang sendiri.", "B. Mengakomodasi kebutuhan, potensi lokal, dan rasa keadilan daerah sehingga mengurangi ketidakpuasan terhadap pusat.", "C. Mengganti ideologi Pancasila dengan aturan adat masing-masing.", "D. Mengurangi anggaran pertahanan di daerah terpencil."], a: 1, desc: "Analisis Teoritis: Otonomi Daerah mendistribusikan kekuasaan, menghargai keberagaman lokal, dan memberikan kesejahteraan merata.", hint: "Cegah perpecahan dengan mendengarkan kebutuhan 'lokal' dan memberi rasa 'adil' ke daerah." },
+            { q: "Stereotip seringkali memicu diskriminasi dan merusak persatuan bangsa. Makna teoritis dari Stereotip adalah...", options: ["A. Pengelompokan masyarakat berdasarkan kekayaan secara adil.", "B. Tindakan kekerasan fisik terhadap kelompok minoritas.", "C. Pelabelan, prasangka, atau penilaian kaku terhadap suatu kelompok berdasarkan opini subjektif/stigma.", "D. Usaha untuk mempelajari kebudayaan suku lain dengan empati."], a: 2, desc: "Analisis Teoritis: Stereotip adalah bias kognitif (prasangka) yang menggeneralisasi sifat suatu kelompok (Misal: Suku X keras).", hint: "Stereotip berhubungan dengan asumsi, cap (label), atau prasangka buruk tanpa bukti konkret." },
+            { q: "Munculnya ancaman militer maupun non-militer dari luar negeri (seperti sengketa perbatasan atau klaim budaya) ironisnya sering kali membawa dampak positif bagi persatuan, yaitu...", options: ["A. Membuat masyarakat panik dan saling menyalahkan.", "B. Membangkitkan rasa senasib sepenanggungan (solidaritas in-group) seluruh rakyat untuk bersatu melawan ancaman luar.", "C. Menyebabkan masyarakat pindah kewarganegaraan massal.", "D. Menghentikan seluruh kegiatan ekonomi nasional."], a: 1, desc: "Analisis Teoritis: Ancaman dari luar (Out-group threat) berfungsi meningkatkan kohesi sosial dan solidaritas di dalam kelompok (In-group).", hint: "Ketika ada musuh bersama dari luar, orang-orang di dalam biasanya menjadi lebih akrab dan bersatu." },
+            { q: "Indonesia mengatasi kemajemukan dengan asas Wawasan Nusantara. Apa implikasi dari asas tersebut terhadap cara pandang bangsa Indonesia?", options: ["A. Memandang Indonesia sebagai negara kepulauan yang terpisah-pisah oleh lautan.", "B. Memandang keberagaman Indonesia sebagai sumber perpecahan yang harus dihilangkan.", "C. Memandang Indonesia sebagai satu kesatuan utuh dalam bidang politik, ekonomi, sosial, budaya, dan pertahanan.", "D. Memandang pulau Jawa sebagai pusat peradaban tunggal di Indonesia."], a: 2, desc: "Analisis Teoritis: Wawasan Nusantara adalah geopolitik Indonesia yang memandang laut dan kepulauan sebagai satu kesatuan utuh.", hint: "Wawasan Nusantara melihat semuanya secara komprehensif sebagai 'satu kesatuan yang utuh'." },
+            { q: "Pemenuhan Hak Asasi Manusia (HAM) yang tidak diskriminatif sangat penting bagi stabilitas negara majemuk. Jika terjadi diskriminasi institusional oleh aparatur negara, dampak sistemik yang paling berbahaya adalah...", options: ["A. Terjadi penurunan daya beli masyarakat di pasar tradisional.", "B. Hilangnya rasa percaya (trust) masyarakat terhadap negara yang berujung pada delegitimasi pemerintah dan krisis integrasi.", "C. Peningkatan jumlah kunjungan turis asing ke Indonesia.", "D. Berubahnya sistem pemerintahan dari Presidensial menjadi Parlementer."], a: 1, desc: "Analisis Teoritis: Keadilan adalah fondasi integrasi. Diskriminasi menyebabkan 'Social Distrust' (hilangnya kepercayaan rakyat pada negara).", hint: "Jika negara berlaku tidak adil, yang paling cepat hancur adalah 'kepercayaan' rakyat." },
+            { q: "Toleransi dapat dibedakan menjadi toleransi pasif dan aktif. Pernyataan manakah yang merupakan contoh implementasi 'Toleransi Aktif' dalam kehidupan berbangsa?", options: ["A. Membiarkan tetangga beribadah tanpa mengganggu mereka.", "B. Turut serta menjaga keamanan lingkungan saat umat agama lain merayakan hari besar keagamaannya.", "C. Menghindari bergaul dengan orang yang berbeda agama agar tidak terjadi konflik.", "D. Hanya mengucapkan selamat hari raya melalui media sosial secara anonim."], a: 1, desc: "Analisis Teoritis: Toleransi Aktif melangkah lebih jauh, yaitu ada inisiatif tindakan nyata, kerjasama, dan proteksi lintas identitas.", hint: "Aktif berarti melakukan sebuah tindakan/aksi nyata, bukan sekadar 'membiarkan' atau pasif." }
+        ]}
+    };
+
+    const levelBackgrounds = {
+        1: "url('https://i.imgur.com/wdne3lk.jpeg')",
+        2: "url('https://i.imgur.com/A9dD02o.png')",
+        3: "url('https://i.imgur.com/kMpGRE6.jpeg')" 
+    };
+
+    window.game = (function() {
+        const Engine = Matter.Engine, Render = Matter.Render, Runner = Matter.Runner, Bodies = Matter.Bodies, Composite = Matter.Composite, Events = Matter.Events, Mouse = Matter.Mouse, MouseConstraint = Matter.MouseConstraint, Constraint = Matter.Constraint, Vector = Matter.Vector, Body = Matter.Body;
+
+        let engine, render, runner, bird, sling, ground, mouseConstraint; 
+        let currentLevel = 1, score = 0, lives = 5; 
+        let isPaused = false, isBirdReleased = false, birdResetTimer = null, isResetting = false; 
+        let hasHitFirstObject = false, levelProgress = 0; 
+        let currentBirdType = 'garuda', owlUsesLeft = 2; 
+        let availableQuestions = [], bodiesToRemove = [], actionQueue = [];
+        let currentQuestion = null, currentReleaseListener = null, isInitialized = false;
+        let slingX, slingY, clouds = [], bgBirds = [], floatingPlatform, platformOscillation = 0, particles = [];
+        let bgMusic, flySound, explosionSound, isMuted = false;
+        
+        // Bantuan Variables
+        let lifelines = { fifty: 2, hint: 3 };
+        let currentOptionElements = []; // Store buttons references for 50:50
+
+        const width = window.innerWidth, height = window.innerHeight;
+        const boxSize = Math.min(width, height) * 0.10; 
+        const colors = { wood: '#8D6E63', woodLight: '#A1887F', woodDark: '#5D4037', question: '#FFD54F', bomb: '#37474F', heart: '#FFCDD2', bird: '#ef4444' };
+
+        function removeBodySafe(body) {
+            if (!body || body.isRemoving) return;
+            body.isRemoving = true; 
+            body.isDestroyed = true; 
+            body.render.visible = false;
+            body.collisionFilter.mask = 0;
+            bodiesToRemove.push(body);
+        }
+
+        function createExplosionParticles(x, y) {
+            if (!isMuted && explosionSound) {
+                explosionSound.currentTime = 0;
+                explosionSound.play().catch(e => console.log(e));
+            }
+            for(let i=0; i<80; i++) {
+                particles.push({ type: 'dot', x: x, y: y, vx: (Math.random() - 0.5) * 40, vy: (Math.random() - 0.5) * 40, life: 1.0, size: 8 + Math.random() * 20, color: Math.random() > 0.4 ? '#FF3D00' : (Math.random() > 0.5 ? '#FFC107' : '#D50000') });
+            }
+            for(let i=0; i<50; i++) {
+                particles.push({ type: 'spark', x: x, y: y, vx: (Math.random() - 0.5) * 80, vy: (Math.random() - 0.5) * 80 - 15, life: 1.0, decay: 0.02 + Math.random() * 0.03, color: Math.random() > 0.5 ? '#FFF59D' : '#FFB300' });
+            }
+            particles.push({ type: 'text', text: 'DOAR!!', x: x, y: y, vx: 0, vy: -2.5, life: 1.5, size: 50, color: '#FF1744' });
+        }
+        
+        function createFloatingPlatform() {
+            const startX = width * 0.5; const startY = height * 0.25; 
+            floatingPlatform = Bodies.rectangle(startX, startY, 200, 20, { isStatic: true, render: { visible: false }, label: 'obstacle', friction: 0.05, restitution: 0.8 });
+            platformOscillation = Math.random() * Math.PI * 2;
+            Composite.add(engine.world, floatingPlatform);
+        }
+
+        function createBox(x, y, type) {
+            let color = colors.wood; let text = "";
+            if (type === 'question') { color = colors.question; text = "?"; } 
+            else if (type === 'bomb') { color = colors.bomb; text = "💣"; } 
+            else if (type === 'heart') { color = colors.heart; text = "❤"; }
+            const box = Bodies.rectangle(x, y, boxSize, boxSize, {
+                label: 'wood', friction: 1.0, frictionStatic: 10, restitution: 0.0, density: 0.005,     
+                render: { fillStyle: color, strokeStyle: '#000', lineWidth: 2, text: { content: text, color: '#000', size: 24, family: 'Fredoka' } }
+            });
+            box.gameType = type; box.isDestroyed = false; 
+            return box;
+        }
+
+        function createBird() {
+            if (bird) removeBodySafe(bird);
+            const density = currentBirdType === 'bomb' ? 0.004 : 0.002;
+            const restitution = currentBirdType === 'bomb' ? 0.3 : 0.6;
+            bird = Bodies.circle(slingX, slingY + 20, 25, {
+                density: density, restitution: restitution, label: 'bird',
+                render: { fillStyle: 'transparent', strokeStyle: 'transparent', lineWidth: 0 }
+            });
+            bird.birdType = currentBirdType; 
+            Composite.add(engine.world, bird);
+            return bird;
+        }
+
+        function createSlingshot() {
+            if (sling) { Composite.remove(engine.world, sling); }
+            if (currentReleaseListener) { Events.off(engine, 'afterUpdate', currentReleaseListener); currentReleaseListener = null; }
+            sling = Constraint.create({ pointA: { x: slingX, y: slingY + 20 }, bodyB: bird, stiffness: 0.05, damping: 0.01, length: 1, render: { visible: false } });
+            Composite.add(engine.world, sling);
+            currentReleaseListener = function() {
+                if (!sling.bodyB) return;
+                const birdBody = sling.bodyB;
+                if (mouseConstraint.body === birdBody) return; 
+                if (birdBody.position.x > slingX + 30 && birdBody.velocity.x > 5) {
+                    sling.bodyB = null; isBirdReleased = true; hasHitFirstObject = false; 
+                    if (!isMuted && flySound) { flySound.currentTime = 0; flySound.play().catch(e => {}); }
+                    if (currentBirdType === 'bomb') { owlUsesLeft--; updateBirdButtonUI(); }
+                }
+            };
+            Events.on(engine, 'afterUpdate', currentReleaseListener);
+        }
+        
+        function queueAction(type, payload) { actionQueue.push({ type, payload }); }
+        
+        function initBackgroundElements() {
+            clouds = []; bgBirds = [];
+            for(let i=0; i<5; i++) { clouds.push({ x: Math.random() * window.innerWidth, y: Math.random() * (window.innerHeight/2), speed: 0.3 + Math.random() * 0.4, size: 0.5 + Math.random() * 0.5 }); }
+            for(let i=0; i<3; i++) { bgBirds.push({ x: Math.random() * window.innerWidth, y: Math.random() * (window.innerHeight/3), speed: 1 + Math.random(), wingAngle: 0, flapSpeed: 0.1 + Math.random() * 0.1 }); }
+        }
+
+        function _buildLevel() {
+            if (!engine) return;
+            bodiesToRemove = []; 
+            if(runner) Runner.stop(runner);
+            Composite.clear(engine.world); Engine.clear(engine); engine.pairs.list = []; 
+            
+            ground = Bodies.rectangle(width/2, height + 30, width, 60, { isStatic: true, render: { visible: false }, label: 'ground' });
+            Composite.add(engine.world, ground);
+            const platformX = width * 0.85; const platformY = height - 40; 
+            const platform = Bodies.rectangle(platformX, platformY, 350, 20, { isStatic: true, render: { fillStyle: '#795548' } });
+            Composite.add(engine.world, platform);
+            
+            const wallThickness = 100;
+            const leftWall = Bodies.rectangle(0 - wallThickness/2, height/2, wallThickness, height * 5, { isStatic: true, render: { visible: false }, label: 'wall' });
+            const rightWall = Bodies.rectangle(width + wallThickness/2, height/2, wallThickness, height * 5, { isStatic: true, render: { visible: false }, label: 'wall' });
+            const ceiling = Bodies.rectangle(width/2, -height, width * 2, 100, { isStatic: true, render: { visible: false } });
+            Composite.add(engine.world, [leftWall, rightWall, ceiling]);
+            
+            const totalBoxes = 6 + Math.floor(Math.random() * 2); 
+            let boxTypes = ['question', 'bomb'];
+            if (Math.random() < 0.3) boxTypes.push('heart');
+            while(boxTypes.length < totalBoxes) boxTypes.push('wood');
+            for (let i = boxTypes.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [boxTypes[i], boxTypes[j]] = [boxTypes[j], boxTypes[i]]; }
+            for (let row = 0; row < totalBoxes; row++) {
+                const x = platformX; const y = (platformY - 10) - (boxSize / 2) - (row * boxSize);
+                const box = createBox(x, y, boxTypes[row] || 'wood'); Composite.add(engine.world, box);
+            }
+            createFloatingPlatform();
+            isBirdReleased = false; birdResetTimer = null; isResetting = false; hasHitFirstObject = false; 
+            createBird(); createSlingshot();
+            if (mouseConstraint) Composite.add(engine.world, mouseConstraint);
+            if(runner) Runner.start(runner, engine);
+            isPaused = false;
+        }
+
+        function _resetBird() {
+            if (currentBirdType === 'bomb' && owlUsesLeft <= 0) { currentBirdType = 'garuda'; updateBirdButtonUI(); showToast("Burung Hantu Habis! Kembali ke Garuda."); }
+            if (bird) Composite.remove(engine.world, bird);
+            if (sling) Composite.remove(engine.world, sling);
+            createBird(); createSlingshot();
+            isBirdReleased = false; if(birdResetTimer) clearTimeout(birdResetTimer); birdResetTimer = null;
+        }
+
+        function _switchBirdType() {
+            if (currentBirdType === 'garuda') { if (owlUsesLeft > 0) { currentBirdType = 'bomb'; } else { showToast("Burung Hantu Habis!"); return; } } else { currentBirdType = 'garuda'; }
+            updateBirdButtonUI(); if (!isBirdReleased) { _resetBird(); }
+        }
+
+        function init() {
+            if (isInitialized) return;
+            bgMusic = new Audio('https://github.com/anggiggd2/gameangrybirds/raw/refs/heads/main/angry-birds-theme-song-audiotrimmer.mp3'); bgMusic.loop = true; bgMusic.volume = 0.5;
+            flySound = new Audio('https://github.com/anggiggd2/angry3/raw/refs/heads/main/angry-birds-laugh.mp3'); flySound.volume = 0.8;
+            explosionSound = new Audio('https://actions.google.com/sounds/v1/explosions/explosion_large.ogg'); explosionSound.volume = 1.0;
+            
+            engine = Engine.create(); engine.timing.timeScale = 1;
+            render = Render.create({ element: document.getElementById('game-container'), engine: engine, options: { width: width, height: height, wireframes: false, background: 'transparent' } });
+            slingX = width * 0.22; slingY = height - 180; 
+            initBackgroundElements();
+
+            Events.on(render, 'beforeRender', function() {
+                const context = render.context;
+                context.fillStyle = "rgba(255, 255, 255, 0.6)";
+                clouds.forEach(cloud => {
+                    cloud.x += cloud.speed; if (cloud.x > width + 100) cloud.x = -100;
+                    context.beginPath(); context.arc(cloud.x, cloud.y, cloud.size * 30, 0, Math.PI * 2);
+                    context.arc(cloud.x + cloud.size * 20, cloud.y - cloud.size * 10, cloud.size * 35, 0, Math.PI * 2);
+                    context.arc(cloud.x + cloud.size * 40, cloud.y, cloud.size * 30, 0, Math.PI * 2); context.fill();
+                });
+                context.strokeStyle = "rgba(255, 255, 255, 0.8)"; context.lineWidth = 2;
+                bgBirds.forEach(b => {
+                    b.x += b.speed; b.wingAngle += b.flapSpeed;
+                    if (b.x > width + 50) { b.x = -50; b.y = Math.random() * (height / 3); }
+                    const wingY = Math.sin(b.wingAngle) * 5;
+                    context.beginPath(); context.moveTo(b.x, b.y); context.quadraticCurveTo(b.x - 5, b.y - wingY, b.x - 10, b.y + 2);
+                    context.moveTo(b.x, b.y); context.quadraticCurveTo(b.x + 5, b.y - wingY, b.x + 10, b.y + 2); context.stroke();
+                });
+                
+                for (let i = particles.length - 1; i >= 0; i--) {
+                    const p = particles[i];
+                    if (p.type === 'spark') {
+                        p.life -= p.decay; p.vy += 2.0; p.x += p.vx; p.y += p.vy;
+                        if (p.life > 0) {
+                            context.save(); context.strokeStyle = p.color; context.lineWidth = 3 * p.life; context.lineCap = "round"; context.globalAlpha = p.life;
+                            context.beginPath(); context.moveTo(p.x, p.y); context.lineTo(p.x - p.vx * 0.4, p.y - p.vy * 0.4); context.stroke(); context.restore();
+                        } else { particles.splice(i, 1); }
+                    } else if (p.type === 'text') {
+                        p.x += p.vx; p.y += p.vy; p.life -= 0.015;
+                        if (p.life <= 0) { particles.splice(i, 1); continue; }
+                        context.save(); context.font = `900 ${p.size}px Fredoka`; context.textAlign = "center"; context.textBaseline = "middle";
+                        context.fillStyle = `rgba(255, 235, 59, ${p.life})`; context.strokeStyle = `rgba(213, 0, 0, ${p.life})`; context.lineWidth = 6;
+                        context.translate(p.x, p.y); context.rotate(Math.sin(p.life * 10) * 0.1); context.strokeText(p.text, 0, 0); context.fillText(p.text, 0, 0); context.restore();
+                    } else {
+                        p.x += p.vx; p.y += p.vy; p.life -= 0.02;
+                        if (p.life <= 0) { particles.splice(i, 1); continue; }
+                        context.fillStyle = p.color || `rgba(255, 87, 34, ${p.life})`;
+                        context.beginPath(); context.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2); context.fill();
+                    }
+                }
+            });
+            
+            Events.on(engine, 'beforeUpdate', function() {
+                if (floatingPlatform) {
+                    platformOscillation += 0.02; 
+                    const newX = (width * 0.5) + Math.sin(platformOscillation) * (width * 0.25);
+                    Body.setPosition(floatingPlatform, { x: newX, y: floatingPlatform.position.y });
+                }
+                if (isBirdReleased && bird && !birdResetTimer && !isResetting) {
+                    const speed = bird.speed;
+                    const isStopped = speed < 0.2 && Math.abs(bird.velocity.y) < 0.2; 
+                    const isOutOfBounds = bird.position.x > width + 100 || bird.position.y > height + 100 || bird.position.x < -100;
+                    if (isStopped || isOutOfBounds) {
+                        const bodies = Composite.allBodies(engine.world);
+                        const questionBoxExists = bodies.some(b => b.gameType === 'question' && !b.isDestroyed);
+                        if (questionBoxExists) {
+                            birdResetTimer = setTimeout(() => { queueAction('RESET_BIRD'); }, 1000);
+                        } else {
+                            if (!isResetting) { isResetting = true; setTimeout(() => { queueAction('BUILD_LEVEL'); }, 1000); }
+                        }
+                    }
+                }
+            });
+
+            Events.on(engine, 'afterUpdate', function() {
+                while (actionQueue.length > 0) {
+                    const action = actionQueue.shift();
+                    switch (action.type) {
+                        case 'REMOVE_BODY': if (action.payload && !action.payload.isRemovedFromWorld) { Composite.remove(engine.world, action.payload); action.payload.isRemovedFromWorld = true; } break;
+                        case 'RESET_BIRD': _resetBird(); break;
+                        case 'BUILD_LEVEL': _buildLevel(); break;
+                        case 'SWITCH_BIRD': _switchBirdType(); break;
+                        case 'SHOW_QUESTION': isPaused = true; runner.enabled = false; showQuizModal(action.payload); break;
+                        case 'EXPLODE': _triggerExplosion(action.payload); break;
+                    }
+                }
+                if (bodiesToRemove.length > 0) {
+                    const bodiesToActuallyRemove = bodiesToRemove.filter(b => b && b.id); 
+                    if (bodiesToActuallyRemove.length > 0) Composite.remove(engine.world, bodiesToActuallyRemove);
+                    bodiesToRemove = [];
+                }
+            });
+
+            Events.on(render, 'afterRender', function() {
+                const context = render.context;
+                context.font = "bold 24px Fredoka"; context.textAlign = "center"; context.textBaseline = "middle";
+                const groundY = height - 30; 
+
+                if (floatingPlatform) {
+                    const pos = floatingPlatform.position; context.save(); context.translate(pos.x, pos.y);
+                    context.fillStyle = '#78909C'; context.beginPath(); context.roundRect(-100, -10, 200, 20, 10); context.fill();
+                    context.fillStyle = '#455A64'; context.beginPath(); context.arc(-85, 0, 5, 0, Math.PI*2); context.arc(85, 0, 5, 0, Math.PI*2); context.fill();
+                    context.strokeStyle = "rgba(255,255,255,0.3)"; context.lineWidth = 2; context.beginPath(); context.moveTo(-95, -5); context.lineTo(95, -5); context.stroke();
+                    context.restore();
+                }
+
+                if (sling && sling.bodyB) {
+                    const birdPos = sling.bodyB.position;
+                    context.beginPath(); context.strokeStyle = '#3E2723'; context.lineWidth = 8;
+                    context.moveTo(slingX + 25, slingY - 10); context.lineTo(birdPos.x, birdPos.y); context.stroke();
+                }
+
+                context.beginPath(); context.strokeStyle = colors.woodDark; context.lineWidth = 14;
+                context.moveTo(slingX, slingY + 60); context.lineTo(slingX + 25, slingY - 10); context.stroke();
+
+                const bodies = Composite.allBodies(engine.world);
+                bodies.forEach(body => {
+                    if (body.gameType) {
+                        const pos = body.position; context.save(); context.translate(pos.x, pos.y); context.rotate(body.angle);
+                        context.fillStyle = "#000"; context.font = "bold " + (boxSize/2) + "px Fredoka";
+                        if(body.gameType === 'question') context.fillText("?", 0, 0);
+                        if(body.gameType === 'bomb') context.fillText("💣", 0, 0);
+                        if(body.gameType === 'heart') context.fillText("❤️", 0, 0);
+                        if(body.gameType === 'wood') {
+                            context.strokeStyle = "rgba(0,0,0,0.1)"; context.lineWidth = 2;
+                            context.beginPath(); context.moveTo(-boxSize/3, -boxSize/3); context.lineTo(boxSize/3, boxSize/3); context.stroke();
+                        }
+                        context.restore();
+                    }
+                    
+                    if (body.label === 'bird') {
+                        const pos = body.position; const radius = 25; 
+                        context.save(); context.translate(pos.x, pos.y); context.rotate(body.angle);
+                        const isBlinking = (Date.now() % 3500) < 200; 
+
+                        if (body.birdType === 'bomb') {
+                            const grd = context.createRadialGradient(-5, -5, 5, 0, 0, radius);
+                            grd.addColorStop(0, '#616161'); grd.addColorStop(1, '#212121');
+                            context.beginPath(); context.arc(0, 0, radius, 0, 2 * Math.PI); context.fillStyle = grd; context.fill();
+                            context.lineWidth = 2; context.strokeStyle = '#000'; context.stroke();
+                            
+                            if (isBlinking) {
+                                context.lineWidth = 3; context.strokeStyle = '#000';
+                                context.beginPath(); context.moveTo(-12, -5); context.quadraticCurveTo(-7, -2, -2, -5); context.stroke();
+                                context.beginPath(); context.moveTo(2, -5); context.quadraticCurveTo(7, -2, 12, -5); context.stroke();
+                            } else {
+                                context.fillStyle = '#D32F2F'; context.beginPath(); context.arc(-7, -5, 6, 0, 2*Math.PI); context.fill(); context.beginPath(); context.arc(8, -5, 6, 0, 2*Math.PI); context.fill();
+                                context.fillStyle = '#424242'; context.beginPath(); context.moveTo(-14, -12); context.quadraticCurveTo(-7, -2, 0, -12); context.fill(); context.beginPath(); context.moveTo(1, -12); context.quadraticCurveTo(8, -2, 15, -12); context.fill();
+                                context.fillStyle = '#000'; context.beginPath(); context.arc(-7, -4, 2, 0, 2*Math.PI); context.fill(); context.beginPath(); context.arc(8, -4, 2, 0, 2*Math.PI); context.fill();
+                            }
+                            context.lineWidth = 4; context.strokeStyle = '#000'; context.beginPath(); context.moveTo(-15, -14); context.lineTo(-3, -8); context.stroke(); context.beginPath(); context.moveTo(16, -14); context.lineTo(4, -8); context.stroke();
+                            context.fillStyle = '#FFC107'; context.beginPath(); context.moveTo(5, 0); context.quadraticCurveTo(20, 5, 5, 10); context.fill();
+                            context.lineWidth = 3; context.strokeStyle = '#8D6E63'; context.beginPath(); context.moveTo(0, -radius); context.lineTo(5, -radius-10); context.stroke();
+                            context.fillStyle = '#FF5722'; context.beginPath(); context.arc(5, -radius-12, 3, 0, 2*Math.PI); context.fill();
+
+                        } else {
+                            const grd = context.createRadialGradient(-5, -5, 5, 0, 0, radius);
+                            grd.addColorStop(0, '#FFD740'); grd.addColorStop(1, '#FF6F00'); 
+                            context.beginPath(); context.arc(0, 0, radius, 0, 2 * Math.PI); context.fillStyle = grd; context.fill();
+                            context.lineWidth = 2; context.strokeStyle = '#E65100'; context.stroke();
+                            
+                            context.strokeStyle = 'rgba(160, 60, 0, 0.3)'; context.lineWidth = 2;
+                            context.beginPath(); context.arc(0, 10, 10, Math.PI, 2 * Math.PI); context.stroke();
+                            context.beginPath(); context.arc(-10, 5, 8, Math.PI, 1.8 * Math.PI); context.stroke();
+                            context.beginPath(); context.arc(10, 5, 8, 1.2 * Math.PI, 2 * Math.PI); context.stroke();
+                            
+                            context.beginPath(); context.fillStyle = '#D84315';
+                            context.moveTo(-6, -radius + 5); context.quadraticCurveTo(0, -radius - 15, 8, -radius + 2); context.lineTo(2, -radius + 5);
+                            context.fill(); context.strokeStyle = '#BF360C'; context.lineWidth = 1; context.stroke();
+
+                            if (isBlinking) {
+                                context.lineWidth = 3; context.strokeStyle = '#3E2723';
+                                context.beginPath(); context.moveTo(8, -6); context.quadraticCurveTo(15, -3, 22, -6); context.stroke(); 
+                                context.beginPath(); context.moveTo(-2, -6); context.quadraticCurveTo(4, -3, 8, -6); context.stroke();
+                            } else {
+                                context.fillStyle = '#FFF'; context.beginPath(); context.ellipse(15, -6, 7, 7, 0, 0, 2 * Math.PI); context.fill(); context.stroke(); context.beginPath(); context.ellipse(3, -6, 7, 7, 0, 0, 2 * Math.PI); context.fill(); context.stroke();
+                                context.fillStyle = '#000'; context.beginPath(); context.arc(17, -6, 2.5, 0, 2*Math.PI); context.fill(); context.beginPath(); context.arc(5, -6, 2.5, 0, 2*Math.PI); context.fill();
+                                context.fillStyle = '#FF6F00'; context.beginPath(); context.moveTo(8, -14); context.lineTo(23, -7); context.lineTo(8, -7); context.fill();
+                            }
+                            context.strokeStyle = '#000'; context.lineWidth = 5; context.lineCap = 'round';
+                            context.beginPath(); context.moveTo(0, -14); context.lineTo(12, -8); context.stroke(); context.beginPath(); context.moveTo(12, -14); context.lineTo(24, -8); context.stroke(); 
+                            context.beginPath(); context.moveTo(15, 2); context.quadraticCurveTo(35, 5, 20, 15); context.lineTo(15, 10); 
+                            const beakGrd = context.createLinearGradient(15, 2, 35, 15); beakGrd.addColorStop(0, '#FFC107'); beakGrd.addColorStop(1, '#E65100');
+                            context.fillStyle = beakGrd; context.fill(); context.strokeStyle = '#3E2723'; context.lineWidth = 1; context.stroke();
+                        }
+                        context.restore();
+                    }
+                });
+                
+                if (sling && sling.bodyB) {
+                    const birdPos = sling.bodyB.position;
+                    context.beginPath(); context.strokeStyle = '#5D4037'; context.lineWidth = 8;
+                    context.moveTo(slingX - 25, slingY - 10); context.lineTo(birdPos.x, birdPos.y); context.stroke();
+                    context.fillStyle = '#3E2723'; context.beginPath(); context.arc(birdPos.x - 2, birdPos.y, 8, 0, Math.PI * 2); context.fill();
+                }
+
+                context.beginPath(); context.strokeStyle = colors.wood; context.lineWidth = 16; context.lineCap = 'round';
+                context.moveTo(slingX, groundY + 10); context.lineTo(slingX, slingY + 60); context.stroke();
+                context.beginPath(); context.strokeStyle = colors.wood; context.lineWidth = 14;
+                context.moveTo(slingX, slingY + 60); context.lineTo(slingX - 25, slingY - 10); context.stroke();
+                context.fillStyle = '#795548'; context.beginPath(); context.fillRect(slingX - 10, slingY + 50, 20, 15);
+            });
+
+            const mouse = Mouse.create(render.canvas);
+            mouseConstraint = MouseConstraint.create(engine, { mouse: mouse, constraint: { stiffness: 0.2, render: { visible: false } } });
+            render.mouse = mouse;
+            Events.on(engine, 'collisionStart', handleCollisions);
+
+            Render.run(render); runner = Runner.create(); Runner.run(runner, engine);
+            isInitialized = true;
+        }
+
+        function handleCollisions(event) {
+            if (isPaused) return;
+            const pairs = event.pairs;
+            for(let i=0; i<pairs.length; i++) {
+                const pair = pairs[i]; const bodyA = pair.bodyA; const bodyB = pair.bodyB;
+                if (!bodyA || !bodyB || bodyA.isRemoving || bodyB.isRemoving) continue;
+                const speed = pair.collision.penentration ? 5 : Vector.magnitude(Vector.sub(bodyA.velocity, bodyB.velocity));
+
+                let birdBody = null; let otherBody = null;
+                if (bodyA.label === 'bird') { birdBody = bodyA; otherBody = bodyB; }
+                else if (bodyB.label === 'bird') { birdBody = bodyB; otherBody = bodyA; }
+
+                if (birdBody) {
+                    if (birdBody.birdType === 'bomb' && speed > 2) {
+                        queueAction('EXPLODE', birdBody.position);
+                        if (otherBody.gameType === 'question' && !otherBody.isDestroyed) queueTriggerQuestion(otherBody);
+                    } else {
+                        if (otherBody.gameType === 'bomb' && !otherBody.isDestroyed) { queueAction('EXPLODE', otherBody.position); removeBodySafe(otherBody); updateLives(-1); showToast("Aduh! Kena Bom!"); }
+                        if (otherBody.gameType === 'question' && !otherBody.isDestroyed) queueTriggerQuestion(otherBody);
+                    }
+                    if (!hasHitFirstObject) hasHitFirstObject = true; 
+                }
+
+                if (speed > 4) { checkDestruction(bodyA); checkDestruction(bodyB); }
+
+                if ((bodyA.label === 'ground' && bodyB.gameType === 'question') || (bodyB.label === 'ground' && bodyA.gameType === 'question')) {
+                    if (!isResetting) { isResetting = true; showToast("Kotak jatuh! Menyusun ulang..."); setTimeout(() => { queueAction('BUILD_LEVEL'); }, 2000); }
+                }
+            }
+        }
+
+        function _triggerExplosion(center) {
+            createExplosionParticles(center.x, center.y);
+            const bodies = Composite.allBodies(engine.world);
+            const radius = 250; 
+            bodies.forEach(body => {
+                if (body.isStatic || body.isRemoving) return; 
+                const distance = Vector.magnitude(Vector.sub(body.position, center));
+                if (distance < radius) {
+                    const forceMagnitude = 0.05 * body.mass; const force = Vector.sub(body.position, center);
+                    Body.applyForce(body, body.position, Vector.mult(Vector.normalise(force), forceMagnitude));
+                    if (body.gameType === 'wood' || body.gameType === 'bomb') removeBodySafe(body); 
+                    else if (body.gameType === 'heart') { removeBodySafe(body); updateLives(1); }
+                }
+            });
+        }
+        
+        function checkDestruction(body) {
+            if (!body.gameType || body.isDestroyed || body.isRemoving) return; 
+            if (body.gameType === 'heart') { removeBodySafe(body); updateLives(1); }
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById("toast");
+            toast.innerText = msg || "Kotak jatuh!"; toast.className = "show";
+            setTimeout(function(){ toast.className = toast.className.replace("show", ""); }, 1800);
+        }
+
+        function queueTriggerQuestion(body) {
+            if (body.isTriggered || body.isRemoving) return; 
+            body.isTriggered = true; removeBodySafe(body); 
+            if (availableQuestions.length === 0) {
+                 const qCount = questionData[currentLevel].questions.length;
+                 availableQuestions = Array.from({length: qCount}, (_, i) => i);
+                 for (let i = availableQuestions.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [availableQuestions[i], availableQuestions[j]] = [availableQuestions[j], availableQuestions[i]]; }
+            }
+            const qIndex = availableQuestions.pop();
+            const q = questionData[currentLevel].questions[qIndex];
+            queueAction('SHOW_QUESTION', q);
+        }
+
+        function updateLives(amount) {
+            lives += amount; document.getElementById('lives-display').innerText = lives;
+            if (lives <= 0) gameOver();
+        }
+
+        function updateScore(amount) {
+            score += amount; document.getElementById('score-display').innerText = score;
+        }
+
+        function showQuizModal(qData) {
+            currentQuestion = qData; 
+            const modal = document.getElementById('quiz-modal');
+            const title = document.getElementById('quiz-question');
+            
+            // Reset UI Bantuan (Help)
+            const helpControls = document.getElementById('help-controls');
+            const hintDisplay = document.getElementById('hint-display');
+            hintDisplay.classList.add('hidden');
+            
+            if (currentLevel === 3) {
+                helpControls.classList.remove('hidden');
+                document.getElementById('count-5050').innerText = lifelines.fifty;
+                document.getElementById('count-hint').innerText = lifelines.hint;
+                
+                // Update styling jika habis
+                if(lifelines.fifty <= 0) document.getElementById('btn-5050').classList.add('opacity-50', 'pointer-events-none', 'grayscale');
+                else document.getElementById('btn-5050').classList.remove('opacity-50', 'pointer-events-none', 'grayscale');
+                
+                if(lifelines.hint <= 0) document.getElementById('btn-hint').classList.add('opacity-50', 'pointer-events-none', 'grayscale');
+                else document.getElementById('btn-hint').classList.remove('opacity-50', 'pointer-events-none', 'grayscale');
+            } else {
+                helpControls.classList.add('hidden');
+            }
+            
+            // Logika UI Khusus untuk "Mencocokkan" (Level 2)
+            if (currentLevel === 2 && qData.q.includes('|')) {
+                const parts = qData.q.split('|');
+                title.innerHTML = `
+                    <div class="text-xs md:text-sm text-slate-500 mb-2 font-bold uppercase tracking-widest">Cocokkan ${parts[0]} Berikut:</div>
+                    <div class="text-xl md:text-2xl font-black text-blue-600 bg-blue-50 py-3 px-6 rounded-xl border-2 border-blue-200 inline-block shadow-sm">${parts[1]}</div>
+                    <div class="mt-4 text-sm text-slate-600 font-semibold">Pilih pasangannya yang tepat:</div>
+                `;
+            } else {
+                title.innerText = qData.q; 
+                title.style.color = ""; 
+            }
+            
+            const optsContainer = document.getElementById('quiz-options');
+            optsContainer.innerHTML = '';
+            currentOptionElements = []; // Reset references
+            
+            let gridClass = "grid-cols-1";
+            if (currentLevel === 2) gridClass = "grid-cols-1 md:grid-cols-2"; 
+            optsContainer.className = `grid ${gridClass} gap-2 md:gap-3 text-left`;
+            
+            qData.options.forEach((opt, idx) => {
+                const btn = document.createElement('button');
+                btn.className = "bg-blue-100 hover:bg-blue-200 text-blue-900 font-semibold py-3 px-4 rounded-xl border border-blue-300 w-full text-left transition text-sm md:text-base leading-snug flex items-center gap-3";
+                
+                if (currentLevel === 2) {
+                    btn.innerHTML = `<span class="bg-blue-500 text-white w-6 h-6 md:w-8 md:h-8 rounded-full flex items-center justify-center shrink-0 shadow-inner text-xs md:text-sm">🧩</span> <span>${opt}</span>`;
+                } else {
+                    btn.innerText = opt;
+                }
+                
+                btn.onclick = () => handleAnswer(idx === qData.a);
+                optsContainer.appendChild(btn);
+                currentOptionElements.push(btn);
+            });
+            modal.classList.remove('hidden');
+        }
+
+        // Logic Bantuan/Lifeline
+        function useHelp(type) {
+            if (type === '5050' && lifelines.fifty > 0) {
+                lifelines.fifty--;
+                document.getElementById('count-5050').innerText = lifelines.fifty;
+                if(lifelines.fifty === 0) document.getElementById('btn-5050').classList.add('opacity-50', 'pointer-events-none', 'grayscale');
+                
+                let wrongIndices = [];
+                currentQuestion.options.forEach((opt, idx) => {
+                    if (idx !== currentQuestion.a) wrongIndices.push(idx);
+                });
+                
+                // Acak index jawaban salah, lalu ambil 2 untuk disembunyikan
+                wrongIndices.sort(() => 0.5 - Math.random());
+                let toHide = wrongIndices.slice(0, 2);
+                
+                toHide.forEach(idx => {
+                    if(currentOptionElements[idx]) {
+                        currentOptionElements[idx].classList.add('opacity-20', 'pointer-events-none', 'scale-95', 'line-through');
+                        currentOptionElements[idx].classList.remove('hover:bg-blue-200');
+                    }
+                });
+            } else if (type === 'hint' && lifelines.hint > 0) {
+                lifelines.hint--;
+                document.getElementById('count-hint').innerText = lifelines.hint;
+                if(lifelines.hint === 0) document.getElementById('btn-hint').classList.add('opacity-50', 'pointer-events-none', 'grayscale');
+                
+                const hintBox = document.getElementById('hint-display');
+                hintBox.innerHTML = `<b>💡 PETUNJUK:</b> ${currentQuestion.hint || "Fokus pada inti pertanyaan dan cari kata kunci utama."}`;
+                hintBox.classList.remove('hidden');
+            }
+        }
+
+        function handleAnswer(isCorrect) {
+            const modalBody = document.getElementById('quiz-options');
+            const title = document.getElementById('quiz-question');
+            
+            // Sembunyikan Bantuan jika sudah menjawab
+            document.getElementById('help-controls').classList.add('hidden');
+            document.getElementById('hint-display').classList.add('hidden');
+            
+            if(isCorrect) {
+                title.innerText = "JAWABAN BENAR!"; title.style.color = "#4CAF50"; 
+                updateScore(100); levelProgress++; document.getElementById('progress-display').innerText = levelProgress;
+            } else {
+                title.innerText = "JAWABAN SALAH!"; title.style.color = "#F44336"; 
+            }
+
+            modalBody.innerHTML = `
+                <div class="text-slate-700 text-sm md:text-base leading-relaxed mb-5 font-medium p-4 bg-slate-50 rounded-lg border-2 border-slate-200 text-left">
+                    ${currentQuestion.desc || "Tidak ada pembahasan."}
+                </div>
+                <button onclick="window.game.closeFeedback(${isCorrect})" class="btn-game w-full bg-blue-500 text-white text-lg md:text-xl font-bold py-3 md:py-4 rounded-xl hover:bg-blue-600 shadow-md transform transition active:scale-95 border-2 border-blue-700">
+                    LANJUT
+                </button>
+            `;
+        }
+
+        function closeFeedback(isCorrect) {
+             const modal = document.getElementById('quiz-modal');
+             modal.classList.add('hidden');
+             if (levelProgress >= 10) { levelComplete(); } else if (!isResetting) {
+                isResetting = true;
+                setTimeout(() => { isPaused = false; if(runner) runner.enabled = true; queueAction('BUILD_LEVEL'); }, 500);
+             }
+        }
+
+        function queueStartLevel(lvl) {
+            if (!isInitialized) init();
+            if (!isMuted && bgMusic) bgMusic.play().catch(e => console.log("Audio autoplay blocked", e));
+            
+            if(runner) runner.enabled = true; isPaused = false;
+            currentLevel = lvl; levelProgress = 0; owlUsesLeft = 2; currentBirdType = 'garuda';
+            
+            // Reset Bantuan
+            if(lvl === 3) {
+                lifelines = { fifty: 2, hint: 3 }; 
+            }
+            
+            const gameContainer = document.getElementById('game-container');
+            const bgUrl = levelBackgrounds[currentLevel] || levelBackgrounds[1];
+            gameContainer.style.backgroundImage = bgUrl;
+            
+            document.getElementById('progress-display').innerText = levelProgress; updateBirdButtonUI(); 
+            
+            if(lvl > 3) { 
+                document.getElementById('end-title').innerText = "SELAMAT!";
+                document.getElementById('end-message').innerText = "Kamu telah menaklukkan semua misi Bhinneka!";
+                document.getElementById('next-level-btn').innerText = "MAIN ULANG";
+                document.getElementById('next-level-btn').onclick = () => location.reload();
+                document.getElementById('end-modal').classList.remove('hidden'); return;
+            }
+            
+            document.getElementById('start-modal').classList.add('hidden');
+            document.getElementById('end-modal').classList.add('hidden');
+            document.getElementById('level-display').innerText = currentLevel;
+            document.getElementById('level-theme').innerText = questionData[currentLevel].theme;
+            
+            const qCount = questionData[currentLevel].questions.length;
+            availableQuestions = Array.from({length: qCount}, (_, i) => i);
+            for (let i = availableQuestions.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1)); [availableQuestions[i], availableQuestions[j]] = [availableQuestions[j], availableQuestions[i]];
+            }
+            queueAction('BUILD_LEVEL');
+        }
+        
+        function queueNextLevel() { if(runner) runner.enabled = true; isPaused = false; queueStartLevel(currentLevel + 1); }
+
+        function levelComplete() {
+            isPaused = true; if(runner) runner.enabled = false; 
+            document.getElementById('end-score').innerText = score;
+            document.getElementById('end-modal').classList.remove('hidden');
+        }
+
+        function gameOver() {
+            isPaused = true; if(runner) runner.enabled = false;
+            document.getElementById('end-title').innerText = "GAME OVER";
+            document.getElementById('end-message').innerText = "Yah, nyawamu habis!";
+            document.getElementById('end-score').innerText = score;
+            document.getElementById('next-level-btn').innerText = "COBA LAGI";
+            document.getElementById('next-level-btn').onclick = () => location.reload();
+            document.getElementById('end-modal').classList.remove('hidden');
+        }
+
+        function toggleSound() { isMuted = !isMuted; const icon = document.getElementById('sound-icon'); if(isMuted) { bgMusic.pause(); icon.innerText = "🔇"; } else { bgMusic.play(); icon.innerText = "🔊"; } }
+        function queueSwitchBird() { queueAction('SWITCH_BIRD'); }
+        
+        function updateBirdButtonUI() {
+             const nameDisplay = document.getElementById('bird-name-display'); const iconDisplay = document.getElementById('bird-icon-display');
+             const ammoDisplay = document.getElementById('bird-ammo-display'); const btn = document.getElementById('btn-switch-bird');
+             if (currentBirdType === 'bomb') {
+                 nameDisplay.innerText = 'Hantu'; iconDisplay.innerText = '🦉'; ammoDisplay.innerText = `Sisa: ${owlUsesLeft}`;
+                 btn.classList.remove('bg-slate-800'); btn.classList.add('bg-purple-900'); 
+                 if(owlUsesLeft <= 0) btn.classList.add('btn-disabled'); else btn.classList.remove('btn-disabled'); 
+             } else {
+                 nameDisplay.innerText = 'Garuda'; iconDisplay.innerText = '🦅'; ammoDisplay.innerText = 'Tak Terbatas';
+                 btn.classList.add('bg-slate-800'); btn.classList.remove('bg-purple-900'); btn.classList.remove('btn-disabled');
+             }
+        }
+
+        return { init, queueStartLevel, queueNextLevel, toggleSound, queueSwitchBird, closeFeedback, useHelp };
+    })();
+
+    window.addEventListener('DOMContentLoaded', () => { if(window.game && window.game.init) { window.game.init(); } });
+</script>
+</body>
+</html>
